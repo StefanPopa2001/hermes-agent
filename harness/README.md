@@ -4,6 +4,20 @@ Lightweight harness (fork add-on) so **any OpenAI-compatible, tool-calling model
 
 Hermes itself already supports Docker / Modal / Daytona sandboxes for its built-in `terminal` and `browser_exec` tools. This package is a **minimal standalone loop** for other stacks, quick experiments, and embedding—without starting the full Hermes gateway.
 
+## Desktop (this machine)
+
+On `~/Desktop`:
+
+| Shortcut | What it does |
+|----------|----------------|
+| **Hermes** | Upstream Hermes Desktop (`~/.local/bin/hermes desktop`) |
+| **Hermes VM Harness** | Konsole in the harness workspace |
+| **Hermes VM Harness Tests** | Runs `vm-harness test` (free OpenRouter vision + VM smoke) |
+| **Hermes install (folder)** | Opens `~/.hermes/hermes-agent` |
+| **Hermes VM Harness (fork) (folder)** | Opens `~/workspace/hermes-agent` |
+
+Default free models: agent `particle-ai/particle-1:free` or `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`, vision `nvidia/nemotron-3.5-super-vl:free` (override via `VM_HARNESS_*_MODEL`).
+
 ## Quick start
 
 ```bash
