@@ -131,6 +131,11 @@ def ensure_vm(agent_id: str, *, image: str | None = None, workspace: str | None 
     workspace = workspace or f"/workspace/vm-harness/{agent_id}"
     host_ws = Path(os.environ.get("VM_HARNESS_STATE_DIR", Path.home() / ".vm-harness")) / agent_id
     host_ws.mkdir(parents=True, exist_ok=True)
+    # Bind mounts must be writable inside the container (user namespace / pwuser images).
+    try:
+        host_ws.chmod(0o777)
+    except OSError:
+        pass
 
     docker = _docker()
     name = _container_name(agent_id)
@@ -142,9 +147,8 @@ def ensure_vm(agent_id: str, *, image: str | None = None, workspace: str | None 
         return handle
 
     # Playwright official image runs as pwuser; sandbox-desktop is root-friendly.
-    user_args: list[str] = []
-    if "playwright" in image:
-        user_args = ["--user", "root"]
+    uid, gid = os.getuid(), os.getgid()
+    user_args = ["--user", f"{uid}:{gid}"] if uid else []
 
     create = [
         docker,
@@ -214,6 +218,20 @@ def exec_shell(vm: VmHandle, command: str, *, timeout_s: int = 120) -> dict[str,
         }
 
 
+def read_vm_file(vm: VmHandle, container_path: str) -> bytes:
+    """Copy a file out of the VM (screenshots for vision models stay off the host until explicitly read)."""
+    docker = _docker()
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(delete=False) as tmp:
+        dest = tmp.name
+    try:
+        _run([docker, "cp", f"{vm.container_id}:{container_path}", dest])
+        return Path(dest).read_bytes()
+    finally:
+        Path(dest).unlink(missing_ok=True)
+
+
 def exec_browser(vm: VmHandle, payload: dict, *, timeout_s: int = 180) -> dict:
     """Run one browser action inside the VM via the bundled worker script."""
     docker = _docker()
@@ -221,6 +239,8 @@ def exec_browser(vm: VmHandle, payload: dict, *, timeout_s: int = 180) -> dict:
     argv = [
         docker,
         "exec",
+        "-e",
+        f"HARNESS_WORKSPACE={vm.workspace}",
         "-w",
         vm.workspace,
         vm.container_id,

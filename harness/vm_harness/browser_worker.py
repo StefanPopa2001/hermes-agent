@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -10,7 +11,31 @@ from pathlib import Path
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, sync_playwright
 
-PROFILE_DIR = Path("/workspace/.harness-browser-profile")
+_WORKSPACE = Path(os.environ.get("HARNESS_WORKSPACE", "/workspace"))
+PROFILE_DIR = _WORKSPACE / ".harness-browser-profile"
+STATE_FILE = _WORKSPACE / "browser-state.json"
+
+
+def _load_state() -> dict:
+    if STATE_FILE.is_file():
+        try:
+            return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            pass
+    return {}
+
+
+def _save_state(**fields: str) -> None:
+    data = _load_state()
+    data.update({k: v for k, v in fields.items() if v})
+    STATE_FILE.write_text(json.dumps(data), encoding="utf-8")
+
+
+def _restore_page(page: Page) -> None:
+    last = _load_state().get("last_url", "").strip()
+    blank = page.url in ("about:blank", "") or page.url.startswith("chrome://")
+    if last and blank:
+        page.goto(last, wait_until="domcontentloaded", timeout=60_000)
 
 
 @contextmanager
@@ -23,6 +48,7 @@ def _page():
             args=["--no-sandbox"] if Path("/.dockerenv").exists() else [],
         )
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        _restore_page(page)
         try:
             yield page
         finally:
@@ -49,6 +75,7 @@ def run_action(payload: dict) -> dict:
                 if not url:
                     return {"error": "url required"}
                 page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+                _save_state(last_url=page.url)
                 return {"url": page.url, "title": page.title()}
             if action == "click":
                 ref = payload.get("ref", "").strip()
@@ -78,7 +105,7 @@ def run_action(payload: dict) -> dict:
                     "accessibility_tree": _a11y_snapshot(page),
                 }
             if action == "screenshot":
-                path = PROFILE_DIR.parent / "last-screenshot.png"
+                path = _WORKSPACE / "last-screenshot.png"
                 page.screenshot(path=str(path), full_page=False)
                 return {"url": page.url, "title": page.title(), "screenshot_path": str(path)}
             return {"error": f"unknown action {action!r}"}
