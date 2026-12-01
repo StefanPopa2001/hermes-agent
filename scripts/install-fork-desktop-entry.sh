@@ -29,6 +29,21 @@ else
   DESKTOP_TAIL="desktop"
 fi
 
+WRAPPER="$ROOT/scripts/hermes-fork-desktop.sh"
+cat >"$WRAPPER" <<'WRAP'
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# GNOME Wayland + Vulkan often breaks Electron GPU (dri_gbm); config also has desktop.ozone_platform_hint: x11.
+export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-x11}"
+H="$ROOT/.hermes/bin/hermes"
+if compgen -G "$ROOT/apps/desktop/release/linux-unpacked/"'[Hh]ermes' >/dev/null; then
+  exec "$H" desktop --skip-build "$@"
+fi
+exec "$H" desktop "$@"
+WRAP
+chmod 755 "$WRAPPER"
+
 DESKTOP_FILE="$APPS_DIR/${APP_ID}.desktop"
 cat >"$DESKTOP_FILE" <<EOF
 [Desktop Entry]
@@ -37,8 +52,8 @@ Type=Application
 Name=${NAME}
 GenericName=Hermes Desktop (fork)
 Comment=Hermes from your fork at workspace/hermes-agent (vm-harness branch)
-Exec=${HERMES_BIN} ${DESKTOP_TAIL}
-TryExec=${HERMES_BIN}
+Exec=${WRAPPER}
+TryExec=${WRAPPER}
 ${ICON_LINE}
 Terminal=false
 Categories=Utility;
